@@ -60,6 +60,7 @@ test("Chat APIs enforce membership, private messages, bounded history, validatio
   const require = createRequire(import.meta.url);
   const { workAsyncStorage } = require("next/dist/server/app-render/work-async-storage.external");
   const { workUnitAsyncStorage } = require("next/dist/server/app-render/work-unit-async-storage.external");
+  const organizationId = "legacy-sivan-films";
   let actor = members[2], signedIn = true;
   const messages: { id: string; channel: string; senderId: string; senderName: string; body: string; createdAt: Date }[] = [];
   let readWrites = 0;
@@ -67,8 +68,8 @@ test("Chat APIs enforce membership, private messages, bounded history, validatio
     const original = Reflect.get(target, key); Reflect.set(target, key, value);
     t.after(() => Reflect.set(target, key, original));
   };
-  stub(prisma.user, "findUnique", async () => actor);
-  stub(prisma.user, "findMany", async () => members.filter(member => member.isActive));
+  stub(prisma.user, "findUnique", async () => ({ ...actor, organizationId }));
+  stub(prisma.user, "findMany", async () => members.filter(member => member.isActive).map(member => ({ ...member, organizationId })));
   stub(prisma.chatMessage, "findUnique", async ({ where }: { where: { id: string } }) => messages.find(message => message.id === where.id) ?? null);
   stub(prisma.chatMessage, "findFirst", async ({ where }: { where: { id: string; channel: string } }) => messages.find(message => message.id === where.id && message.channel === where.channel) ?? null);
   stub(prisma.chatMessage, "create", async ({ data }: { data: Omit<typeof messages[number], "createdAt"> }) => {

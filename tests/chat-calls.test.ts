@@ -6,6 +6,7 @@ import { jwtVerify } from "jose";
 import { CALL_PREFIX, callEnded, callLabel, parseCall, type ChatCall } from "../src/lib/chat-call";
 import { callToken, callingConfig, callRoomName } from "../src/lib/livekit-server";
 import { prisma } from "../src/lib/prisma";
+import { currentTenantContext } from "../src/lib/tenant-context";
 import { GET, POST } from "../src/app/api/chat/calls/route";
 import { signSessionToken, SESSION_COOKIE_NAME } from "../src/lib/auth";
 
@@ -44,15 +45,19 @@ test("Call APIs enforce membership, room grants, concurrent starts, owner-only e
     { id: "exec2", name: "Executive 2", role: "SALES_STAFF" as const, orgRole: "EXECUTIVE" as const, department: "MARKETING" as const, reportsToId: null, isActive: true },
     { id: "accounts", name: "Accounts", role: "SALES_STAFF" as const, orgRole: "EXECUTIVE" as const, department: "ACCOUNTS" as const, reportsToId: null, isActive: true },
   ];
+  const organizationId = "legacy-sivan-films";
   let actor = members[0], signedIn = true;
   const messages = new Map<string, { id: string; channel: string; senderId: null; senderName: string; body: string }>();
   const stub = (target: object, key: string, value: unknown) => {
     const original = Reflect.get(target, key); Reflect.set(target, key, value);
     t.after(() => Reflect.set(target, key, original));
   };
-  stub(prisma.user, "findUnique", async () => actor);
-  stub(prisma.user, "findMany", async () => members);
-  stub(prisma, "$transaction", async (fn: (tx: typeof prisma) => unknown) => fn(prisma));
+  stub(prisma.user, "findUnique", async () => ({ ...actor, organizationId }));
+  stub(prisma.user, "findMany", async () => members.map(member => ({ ...member, organizationId })));
+  stub(prisma, "$transaction", async (fn: (tx: typeof prisma) => unknown) => {
+    assert.equal(currentTenantContext()?.organizationId, organizationId);
+    return fn(prisma);
+  });
   stub(prisma, "$executeRaw", async () => 1);
   stub(prisma.chatMessage, "findUnique", async ({ where }: { where: { id: string } }) => messages.get(where.id) || null);
   stub(prisma.chatMessage, "findMany", async ({ where }: { where: { channel: string | { in: string[] } } }) => [...messages.values()].filter(message => typeof where.channel === "string" ? message.channel === where.channel : where.channel.in.includes(message.channel)));
