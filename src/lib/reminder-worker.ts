@@ -73,7 +73,7 @@ async function processOrganizationReminders(): Promise<number> {
         for (const sub of reminder.user.pushSubscriptions) {
           // Do not send to an old owner after a reassignment/account change.
           const current = await prisma.pushSubscription.findFirst({ where: { id: sub.id, userId: reminder.userId } });
-          if (current && await sendDevicePush(current, payload) === "retry") retry = true;
+          if (current && await sendDevicePush(current, payload, 3600, true) === "retry") retry = true;
         }
       }
 

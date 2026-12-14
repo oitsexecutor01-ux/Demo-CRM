@@ -66,6 +66,13 @@ test("push displays branded device notification and confines clicks to CRM origi
   assert.equal(shown?.title, "Call ABC");
   assert.equal(shown?.options.icon, "/pwa/oits-crm-192.png");
   assert.equal(shown?.options.tag, "r1");
+  handlers.get("push")!({
+    data: { json: () => ({ from: "123456", data: { crmReminder: "1", title: "Firebase reminder", body: "Due now", reminderId: "r2", url: "/reminders" } }) },
+    waitUntil,
+  });
+  await work;
+  assert.equal(shown?.title, "Firebase reminder");
+  assert.equal(shown?.options.tag, "r2");
   handlers.get("notificationclick")!({ notification: { close() {}, data: { url: "https://evil.test" } }, waitUntil });
   await work;
   assert.equal(opened, "https://crm.test/reminders");

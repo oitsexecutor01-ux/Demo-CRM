@@ -1,4 +1,5 @@
 import * as webpush from "web-push";
+import { sendFirebasePush } from "./firebase-push";
 import { prisma } from "./prisma";
 
 export function configureWebPush(): boolean {
@@ -9,7 +10,8 @@ export function configureWebPush(): boolean {
   return true;
 }
 
-export async function sendDevicePush(sub: { id: string; endpoint: string; p256dh: string; auth: string }, payload: string, ttl = 3600) {
+export async function sendDevicePush(sub: { id: string; endpoint: string; p256dh: string; auth: string; firebaseToken?: string | null }, payload: string, ttl = 3600, preferFirebase = false) {
+  if (preferFirebase && sub.firebaseToken && await sendFirebasePush(sub.firebaseToken, payload, ttl)) return "firebase-sent" as const;
   try {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: ttl, timeout: 10000 });
     return "sent" as const;

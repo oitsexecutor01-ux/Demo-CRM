@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
+    "bla:stage": "node scripts/stage-bla.mjs",
+    "bla:preview": "npm run bla:stage && npx --yes bla-agents@3.10.7 harden .next/bla --max-artifacts 256 --intensity stealth --dry-run",
+    "bla:test": "npm run bla:stage && npx --yes bla-agents@3.10.7 harden .next/bla --max-artifacts 256 --intensity stealth",
     "start": "next start",
     "lint": "eslint",
     "test": "node --import tsx --test tests/*.test.ts",
@@ -18,12 +21,15 @@
     "realtime": "tsx scripts/realtime-server.mjs"
   },
   "dependencies": {
+    "@firebase/app": "0.14.6",
+    "@firebase/messaging": "0.12.23",
     "@prisma/client": "^6.19.3",
     "@radix-ui/react-avatar": "^1.3.1",
     "@radix-ui/react-slot": "^1.5.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "firebase-admin": "13.6.0",
     "jose": "^6.2.18",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.82.0",
@@ -44,6 +50,7 @@
     }
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.4.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/leaflet": "^1.9.23",
@@ -55,7 +62,6 @@
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5",
-    "@electric-sql/pglite": "^0.4.3"
+    "typescript": "^5"
   }
 }

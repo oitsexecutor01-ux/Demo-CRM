@@ -38,7 +38,8 @@ self.addEventListener("push", (event) => {
   if (!event.data) return;
   let data = { title: "OITS CRM Reminder", body: "You have a scheduled reminder.", url: "/reminders" };
   try {
-    data = { ...data, ...event.data.json() };
+    const payload = event.data.json();
+    data = { ...data, ...(payload.data?.crmReminder === "1" ? payload.data : payload) };
   } catch {
     data.body = event.data.text();
   }

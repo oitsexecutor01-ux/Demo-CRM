@@ -1,6 +1,6 @@
 # PWA device notifications
 
-Follow-up reminders (including their selected advance interval) and custom reminders use authenticated per-user subscriptions. No schema migration or paid notification provider is required.
+Follow-up reminders (including their selected advance interval) and custom reminders use authenticated per-user subscriptions. Apply the additive `prisma/updates/firebase-push.sql` update before deploying this version. The local development setup applies it automatically.
 
 ## Local setup
 
@@ -15,6 +15,15 @@ Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (a valid contact ma
 Serverless timers are not a scheduler. Call `GET /api/cron/reminders` every minute using `Authorization: Bearer <CRON_SECRET>` from a reliable scheduler, or run the standalone worker on a persistent host. The endpoint works without a signed-in browser and rejects calls without the secret.
 
 On Vercel Pro/Enterprise, merge `docs/vercel-push-cron.example.json` into the root `vercel.json` to enable minute cron. Vercel sends CRON_SECRET automatically. Do not use that configuration on Hobby: minute cron is unsupported there; use an external scheduler or persistent worker. See https://vercel.com/docs/cron-jobs/usage-and-pricing and https://vercel.com/docs/cron-jobs/manage-cron-jobs#securing-cron-jobs . No root cron configuration is installed automatically because the hosting plan is unknown.
+
+## Firebase Cloud Messaging
+
+1. Register a Web app in the Firebase project and enable Firebase Cloud Messaging and FCM Registration API. Set `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`, and `FIREBASE_MESSAGING_SENDER_ID` from its Web app configuration.
+2. In Firebase Project Settings → Cloud Messaging → Web Push certificates, import the same key pair configured as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in CRM.
+3. Set `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` from a service account with permission to send FCM messages. Store these in server and worker environment settings. A private key with escaped newline characters is supported.
+4. Restart or redeploy the app and reminder worker. Open CRM on each existing device to refresh registration, or enable notifications on a new device. Select **Send test notification**. The result shows which provider accepted delivery.
+
+Personal and follow-up reminders prefer Firebase when the device has registered a Firebase token. CRM uses Web Push when Firebase is unconfigured, unavailable, or rejects a send. Both providers use the same device notification setting and reminder schedule. See the [Firebase web setup guide](https://firebase.google.com/docs/cloud-messaging/web/get-started).
 
 ## Verification
 

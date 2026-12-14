@@ -837,6 +837,7 @@ model PushSubscription {
   endpoint  String   @unique
   p256dh    String
   auth      String
+  firebaseToken String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())

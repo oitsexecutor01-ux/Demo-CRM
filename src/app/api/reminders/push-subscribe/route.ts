@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { firebaseWebConfig } from "@/lib/firebase-push";
 import { handleApiError } from "@/lib/api-helpers";
 
 const subscriptionSchema = z.object({
@@ -9,6 +10,7 @@ const subscriptionSchema = z.object({
     const url = new URL(value);
     return url.protocol === "https:" && !url.port && ["fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"].some(host => url.hostname === host || url.hostname.endsWith(`.${host}`));
   }, "Unsupported push service endpoint."),
+  firebaseToken: z.string().min(1).max(4096).optional(),
   keys: z.object({
     p256dh: z.string().min(1),
     auth: z.string().min(1),
@@ -24,6 +26,7 @@ export async function GET() {
   return NextResponse.json({
     vapidConfigured: Boolean(publicKey && process.env.VAPID_PRIVATE_KEY),
     publicKey,
+    firebase: firebaseWebConfig(),
   });
 }
 
@@ -40,12 +43,14 @@ export async function POST(request: Request) {
       update: {
         p256dh: parsed.keys.p256dh,
         auth: parsed.keys.auth,
+        firebaseToken: parsed.firebaseToken ?? null,
         userId: user.id,
       },
       create: {
         endpoint: parsed.endpoint,
         p256dh: parsed.keys.p256dh,
         auth: parsed.keys.auth,
+        firebaseToken: parsed.firebaseToken ?? null,
         userId: user.id,
       },
     });
