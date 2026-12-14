@@ -61,7 +61,7 @@ export function MainQuickFlowPipeline() {
   }
 
   return (
-    <div className="quick-flow-pipeline shrink-0 border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-xs z-20">
+    <div className="quick-flow-pipeline border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-xs">
       <div className="mx-auto w-full max-w-7xl px-3 py-2.5 sm:px-6 sm:pt-4 sm:pb-3 lg:px-8">
         <div className="mb-2 hidden items-center justify-between px-1 sm:flex">
           <div className="flex items-center gap-2">

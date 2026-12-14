@@ -4,11 +4,9 @@ import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { RecordLocations } from "@/components/RecordLocations";
 import type { LocationCompany } from "@/lib/location";
 import { PageHelp } from "@/components/PageHelp";
-import { DataTableScroll } from "@/components/DataTableScroll";
 import { type DataLastCall } from "@/components/DataRecordCall";
-import { DataRecordRemark } from "@/components/DataRecordRemark";
-import { DataRowActions } from "@/components/DataRowActions";
-import { DataRecordStatus, type DataStatus } from "@/components/DataRecordStatus";
+import { DataRecordCard } from "@/components/DataRecordCard";
+import type { DataStatus } from "@/components/DataRecordStatus";
 import { MoveToCampaign } from "@/components/MoveToCampaign";
 import { downloadDataRecords } from "@/lib/data-export";
 import { DataFolders } from "@/components/DataFolders";
@@ -21,8 +19,7 @@ import { Trash2, Download, Megaphone, ChevronLeft, ChevronRight } from "lucide-r
 import { ClientProfileForm } from "@/components/ClientProfileForm";
 import { useAuth } from "@/components/AppShell";
 import { hasUserPermission } from "@/lib/rbac";
-import { formatCurrency, formatDate } from "@/lib/utils";
-import { profileContacts, primaryProfileContact, type ProfileContact } from "@/lib/profile-contact";
+import type { ProfileContact } from "@/lib/profile-contact";
 
 interface DataRow {
   id: string; ownerId: string; leadId: string | null; lead: { id: string } | null; createdAt: string;
@@ -118,8 +115,8 @@ function DataPageContent() {
       </div>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-500 sm:border-0 sm:bg-transparent sm:p-0 sm:text-sm">
-      <label className="flex items-center gap-2 whitespace-nowrap">Rows per page
-        <select aria-label="Rows per page" value={rowsPerPage} onChange={event => { setRowsPerPage(Number(event.target.value)); changePage(1); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+      <label className="flex items-center gap-2 whitespace-nowrap">Records per page
+        <select aria-label="Records per page" value={rowsPerPage} onChange={event => { setRowsPerPage(Number(event.target.value)); changePage(1); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
           {[25, 50, 75, 100, 150].map(size => <option key={size} value={size}>{size}</option>)}
         </select>
       </label>
@@ -135,47 +132,21 @@ function DataPageContent() {
     </div>}
     <RecordLocations title="Data" loading={loading || loadedFilter !== filterKey} records={error ? [] : records.map(record => ({ id: record.id, name: record.company.name, location: record.company, href: `/companies/${record.company.id}` }))} />
     {loading ? <p className="text-sm text-slate-500">Loading data…</p> : error && records.length === 0 ? null : records.length === 0 ? <p className="rounded-2xl border border-dashed p-10 text-center text-sm text-slate-500">{folderId ? "This folder has no matching data. Use Bulk Data Import to upload records." : "No data found. Add a data profile to get started."}</p> :
-      <DataTableScroll>
-        <table className="w-full min-w-[1150px] text-left text-sm">
-          <caption className="sr-only">Data records matching the current search and folder filters</caption>
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-            <tr>{["#", "Company / Industry", "Contact person", "Phone / Email", "Service / Quote", "Status", "Remark", "Owner / Date", "Actions"].map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">{visibleRecords.map((record, rowIndex) => {
-        const people = profileContacts(record.payload);
-        const contactIndex = contactChoices[record.id] ?? record.payload.primaryContactIndex ?? 0;
-        const contact = people[contactIndex] || primaryProfileContact(record.payload);
-        const email = contact?.email?.trim() || "";
-        return <tr key={record.id} className="align-top hover:bg-slate-50">
-        <td className="px-4 py-4 text-xs tabular-nums text-slate-500">{pageStart + rowIndex + 1}</td>
-        <th scope="row" className="min-w-52 max-w-72 px-4 py-4 font-normal">
-          <p className="break-words font-semibold text-slate-900">{record.company.name}</p>
-          <p className="mt-1 text-xs text-slate-500">{[record.company.industry, record.company.city].filter(Boolean).join(" · ") || "—"}</p>
-        </th>
-        <td className="min-w-44 max-w-60 px-4 py-4">
-        {people.length > 1 ? <label className="block text-xs font-semibold text-slate-600">Contact actions · {people.length} people
-          <select aria-label={`Contact actions for ${record.company.name}`} value={contactIndex} onChange={e => setContactChoices(current => ({ ...current, [record.id]: Number(e.target.value) }))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 text-xs font-normal">{people.map((person, index) => <option key={index} value={index}>{person.name}{person.jobTitle ? ` · ${person.jobTitle}` : ""}{index === (record.payload.primaryContactIndex ?? 0) ? " · Primary" : ""}</option>)}</select>
-        </label> : <p className="text-xs text-slate-600">{contact?.name || "—"}{contact?.jobTitle ? ` · ${contact.jobTitle}` : ""}</p>}
-        </td>
-        <td className="min-w-40 max-w-56 space-y-1 px-4 py-4 text-xs text-slate-600">
-          <p className="break-all">{contact?.phone || contact?.whatsappNumber || "—"}</p>
-          {contact?.whatsappNumber && contact.whatsappNumber !== contact.phone && <p className="break-all text-slate-500">WA: {contact.whatsappNumber}</p>}
-          <p className="break-all">{email || "—"}</p>
-        </td>
-        <td className="min-w-40 max-w-60 space-y-1 px-4 py-4">
-          <p className="text-xs font-semibold text-indigo-700">{record.payload.service || "—"}</p>
-          <p className="text-xs text-slate-600">{formatCurrency(record.payload.quotedAmount)}{record.payload.acceptedQuoteRef ? ` · ${record.payload.acceptedQuoteRef}` : ""}</p>
-          {record.payload.agreedScope && <p className="whitespace-pre-wrap break-words text-xs text-slate-500">{record.payload.agreedScope}</p>}
-        </td>
-        <td className="px-4 py-4"><DataRecordStatus id={record.id} companyName={record.company.name} value={record.payload.status ?? null} canManage={record.canManage} onSaved={status => setRecords(current => current.map(row => row.id === record.id ? { ...row, payload: { ...row.payload, status } } : row))} /></td>
-        <td className="px-4 py-4"><DataRecordRemark id={record.id} companyName={record.company.name} value={record.payload.remark ?? ""} canManage={record.canManage} onSaved={remark => setRecords(current => current.map(row => row.id === record.id ? { ...row, payload: { ...row.payload, remark } } : row))} /></td>
-        <td className="min-w-32 space-y-1 px-4 py-4 text-xs text-slate-500"><p>{record.owner.name}</p><p className="whitespace-nowrap">{formatDate(record.createdAt)}</p></td>
-        <td className="w-80 min-w-80 px-4 py-4">
-        <DataRowActions record={record} contact={contact} onChanged={() => { setFolderRefresh(value => value + 1); void load(); }} onMoveToCampaign={() => setCampaignRecords([record.id])} />
-        </td>
-      </tr>;
-      })}</tbody></table></DataTableScroll>}
-    {resultsReady && <nav aria-label="Data table pagination" className="flex flex-col items-center justify-center gap-3">
+      <ul aria-label="Data records" className="space-y-3">
+        {visibleRecords.map(record => (
+          <DataRecordCard
+            key={record.id}
+            record={record}
+            selectedContactIndex={contactChoices[record.id]}
+            onContactChange={index => setContactChoices(current => ({ ...current, [record.id]: index }))}
+            onStatusSaved={status => setRecords(current => current.map(row => row.id === record.id ? { ...row, payload: { ...row.payload, status } } : row))}
+            onRemarkSaved={remark => setRecords(current => current.map(row => row.id === record.id ? { ...row, payload: { ...row.payload, remark } } : row))}
+            onChanged={() => { setFolderRefresh(value => value + 1); void load(); }}
+            onMoveToCampaign={() => setCampaignRecords([record.id])}
+          />
+        ))}
+      </ul>}
+    {resultsReady && <nav aria-label="Data records pagination" className="flex flex-col items-center justify-center gap-3">
       <div className="flex w-full items-center justify-between gap-2 sm:justify-center">
         <button type="button" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)} className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 disabled:opacity-40 sm:hidden"><ChevronLeft className="h-4 w-4" />Previous</button>
         <p className="whitespace-nowrap text-xs text-slate-500 sm:text-sm" aria-live="polite">Page {currentPage} of {totalPages}</p>

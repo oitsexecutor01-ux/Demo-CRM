@@ -33,4 +33,4 @@ Personal and follow-up reminders prefer Firebase when the device has registered 
 4. Repeat for a follow-up assigned to a different staff account. Only the reminder owner's subscribed devices should receive it. Tap to open Follow-ups.
 5. Disable on one device and verify other devices still receive notifications. Signing out disconnects the current device. Signing in as a different account requires enabling again.
 
-Device delivery depends on connectivity, browser support, notification permissions, Focus/battery settings and OS policies. This is a notification, not a continuous ringing alarm. Task assignment, chat and daily-log approval pushes are outside this reminder integration.
+Device delivery depends on connectivity, browser support, notification permissions, Focus/battery settings and OS policies. This is a notification, not a continuous ringing alarm. New direct and department chat messages also notify eligible recipients on their subscribed devices. The notification keeps message contents off the lock screen.

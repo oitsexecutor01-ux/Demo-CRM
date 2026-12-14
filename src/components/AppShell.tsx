@@ -323,39 +323,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col">
           <SyncDevicePush userId={user?.id} />
-          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-xs lg:justify-end lg:px-8">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
-              aria-label="Open menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <Link href="/" className="flex items-center gap-2 text-sm font-bold text-slate-900 lg:hidden"><BrandLogo size={32} />OITS CRM</Link>
-            <div className="flex items-center gap-3">
-              <span className="hidden text-xs font-medium text-slate-500 sm:block">
-                {user ? (user.roleTitle || (user.orgRole ? ORG_LABELS[user.orgRole] : ROLE_LABELS[user.role])) : ""}
-              </span>
-              <Link
-                href="/settings"
-                aria-label="Open settings"
-                title="Settings"
-                aria-current={pathname === "/settings" ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500",
-                  pathname === "/settings"
-                    ? "border-indigo-600 bg-indigo-600 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                )}
+          <div className="sticky top-0 z-30">
+            <header className="relative z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-xs lg:justify-end lg:px-8">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+                aria-label="Open menu"
               >
-                <Settings className="h-5 w-5" aria-hidden="true" />
-              </Link>
-            </div>
-            <LiveNotifications />
-          </header>
+                <Menu className="h-5 w-5" />
+              </button>
+              <Link href="/" className="flex items-center gap-2 text-sm font-bold text-slate-900 lg:hidden"><BrandLogo size={32} />OITS CRM</Link>
+              <div className="flex items-center gap-3">
+                <span className="hidden text-xs font-medium text-slate-500 sm:block">
+                  {user ? (user.roleTitle || (user.orgRole ? ORG_LABELS[user.orgRole] : ROLE_LABELS[user.role])) : ""}
+                </span>
+                <Link
+                  href="/settings"
+                  aria-label="Open settings"
+                  title="Settings"
+                  aria-current={pathname === "/settings" ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500",
+                    pathname === "/settings"
+                      ? "border-indigo-600 bg-indigo-600 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  )}
+                >
+                  <Settings className="h-5 w-5" aria-hidden="true" />
+                </Link>
+              </div>
+              <LiveNotifications />
+            </header>
 
-          <MainQuickFlowPipeline />
+            <MainQuickFlowPipeline />
+          </div>
 
           <SpotlightContainers className="min-w-0 flex-1 p-4 pb-[calc(112px+env(safe-area-inset-bottom,0px))] sm:p-6 sm:pb-[calc(112px+env(safe-area-inset-bottom,0px))] lg:p-8 lg:pb-8">
             {authError ? (

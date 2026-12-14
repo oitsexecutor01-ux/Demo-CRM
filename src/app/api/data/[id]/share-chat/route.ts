@@ -1,3 +1,4 @@
+import { scheduleChatMessagePush } from "@/lib/chat-message-push";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
@@ -29,6 +30,7 @@ async function POSTHandler(request: Request, { params }: { params: Promise<{ id:
       id: input.messageId, channel: input.channel, senderId: user.id, senderName: user.name,
       body: dataChatShareBody(record),
     } });
+    scheduleChatMessagePush(user.organizationId, { id: message.id, channel: input.channel, senderId: user.id });
     return NextResponse.json({ message }, { status: 201 });
   } catch (error) { return handleApiError(error); }
 }

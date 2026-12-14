@@ -1,3 +1,4 @@
+import { scheduleChatMessagePush } from "@/lib/chat-message-push";
 import { CALL_PREFIX } from "@/lib/chat-call";
 import { withRealtime } from "@/lib/realtime/publish";
 import { chatFollowUpAccess } from "@/lib/follow-up-chat-server";
@@ -39,6 +40,7 @@ async function POSTHandler(request: Request) {
     const existing = await prisma.chatMessage.findUnique({ where: { id: input.id, organizationId: user.organizationId } });
     if (existing && (existing.senderId !== user.id || existing.channel !== input.channel || existing.body !== input.body)) throw new ApiError("Message ID is already in use.", 409);
     const message = existing ?? await prisma.chatMessage.create({ data: { ...input, organizationId: user.organizationId, senderId: user.id, senderName: user.name } });
+    if (!existing) scheduleChatMessagePush(user.organizationId, { id: message.id, channel: input.channel, senderId: user.id });
     return NextResponse.json({ message }, { status: existing ? 200 : 201 });
   } catch (error) { return handleApiError(error); }
 }
