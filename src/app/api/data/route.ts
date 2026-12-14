@@ -12,6 +12,7 @@ import { canManageDataRecord } from "@/lib/work-permissions";
 import { hasUserPermission } from "@/lib/rbac";
 import { createClientSchema, normalizeCompanyName } from "@/lib/validators";
 import { ApiError, handleApiError } from "@/lib/api-helpers";
+import { reminderDataOption, reminderDataSelect } from "@/lib/reminder-data";
 import { campaignModel } from "@/lib/campaign-access";
 
 export async function GET(request: Request) {
@@ -23,6 +24,16 @@ export async function GET(request: Request) {
     const search = params.get("search")?.trim();
     const folderId = params.get("folderId")?.trim();
     if (folderId && !await dataFolders().findFirst({ where: { id: folderId, ownerId: scope.ownerIds } })) throw new ApiError("Folder not found.", 404);
+    if (params.get("view") === "reminder-picker") {
+      const records = await prisma.dataRecord.findMany({
+        where: { ownerId: scope.ownerIds, company: scope.sheetCompany, ...(folderId ? { folderId } : {}) },
+        select: reminderDataSelect,
+        orderBy: [{ company: { name: "asc" } }, { createdAt: "desc" }, { id: "asc" }],
+      });
+      return NextResponse.json({ records: records.map(reminderDataOption) }, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     const records = await prisma.dataRecord.findMany({
       where: {
         ownerId: scope.ownerIds,

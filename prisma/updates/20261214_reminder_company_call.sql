@@ -1,0 +1,3 @@
+ALTER TABLE "Reminder"
+  ADD COLUMN IF NOT EXISTS "companyName" TEXT,
+  ADD COLUMN IF NOT EXISTS "callPhone" TEXT;

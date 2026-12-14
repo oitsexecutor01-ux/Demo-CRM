@@ -27,13 +27,15 @@ async function PATCHHandler(
     }
 
     assertWorkOwner(user, existing.userId);
+    const respond = <T extends { callPhone: string | null }>(reminder: T) =>
+      NextResponse.json({ reminder: existing.userId === user.id ? reminder : { ...reminder, callPhone: null } });
 
     if (parsed.action === "COMPLETE") {
       const updated = await prisma.reminder.update({
         where,
         data: { status: "COMPLETED", completedAt: new Date() },
       });
-      return NextResponse.json({ reminder: updated });
+      return respond(updated);
     }
 
     if (parsed.action === "SNOOZE") {
@@ -49,7 +51,7 @@ async function PATCHHandler(
           completedAt: null,
         },
       });
-      return NextResponse.json({ reminder: updated });
+      return respond(updated);
     }
 
     // RESCHEDULE
@@ -71,7 +73,7 @@ async function PATCHHandler(
         completedAt: null,
       },
     });
-    return NextResponse.json({ reminder: updated });
+    return respond(updated);
   } catch (error) {
     return handleApiError(error);
   }

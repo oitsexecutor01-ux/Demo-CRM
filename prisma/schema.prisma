@@ -814,6 +814,8 @@ model Reminder {
   minutesBefore Int                @default(5)
   status        ReminderStatus     @default(PENDING)
   targetType    ReminderTargetType @default(CUSTOM)
+  companyName   String?
+  callPhone     String?
   deliveredAt   DateTime?
   snoozedUntil  DateTime?
   completedAt   DateTime?

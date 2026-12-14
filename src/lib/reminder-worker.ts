@@ -69,6 +69,7 @@ async function processOrganizationReminders(): Promise<number> {
             : "/reminders",
           reminderId: reminder.id,
           alarm: "1",
+          ...(reminder.callPhone ? { canCall: "1" } : {}),
         });
 
         for (const sub of reminder.user.pushSubscriptions) {

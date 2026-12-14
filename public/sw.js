@@ -46,13 +46,17 @@ self.addEventListener("push", (event) => {
 
   if (data.expiresAt && Date.now() > data.expiresAt) return;
   const alarm = data.alarm === "1" && typeof data.reminderId === "string";
+  const callUrl = data.canCall === "1" && typeof data.reminderId === "string"
+    ? `/reminders/${encodeURIComponent(data.reminderId)}/call`
+    : null;
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/pwa/oits-crm-192.png",
       tag: data.tag || data.reminderId || "oits-crm-reminder",
       badge: "/pwa/oits-crm-192.png",
-      data: { url: data.url || "/reminders" },
+      data: { url: callUrl || data.url || "/reminders" },
+      ...(callUrl ? { actions: [{ action: "call", title: "Call" }] } : {}),
       requireInteraction: true,
       ...(alarm ? { silent: false, vibrate: [300, 150, 300, 150, 450] } : {}),
     }).then(async () => {

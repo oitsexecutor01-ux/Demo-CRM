@@ -24,12 +24,12 @@ export async function sendFirebasePush(token: string, payload: string, ttl: numb
         privateKey: process.env.FIREBASE_PRIVATE_KEY!.replace(/\\n/g, "\n"),
       }),
     }, name);
-    const { title, body, url, reminderId, alarm } = JSON.parse(payload);
+    const { title, body, url, reminderId, alarm, canCall } = JSON.parse(payload);
     await getMessaging(app).send({
       token,
       webpush: {
         headers: { TTL: String(ttl) },
-        data: { title, body, url, reminderId, crmReminder: "1", ...(alarm === "1" ? { alarm } : {}) },
+        data: { title, body, url, reminderId, crmReminder: "1", ...(alarm === "1" ? { alarm } : {}), ...(canCall === "1" ? { canCall } : {}) },
       },
     });
     return true;

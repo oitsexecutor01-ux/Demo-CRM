@@ -5,6 +5,8 @@ import { withOrganization } from "@/lib/tenant-context";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { reminderDataOption, reminderDataSelect } from "@/lib/reminder-data";
+import { forbiddenResponse, hasUserPermission } from "@/lib/rbac";
 import { reminderSchema } from "@/lib/validators";
 import { handleApiError } from "@/lib/api-helpers";
 import { parseIstDateTime } from "@/lib/timezone";
@@ -87,7 +89,11 @@ async function readReminders(request: Request) {
       });
 
       if (!dueOnly) after(async () => { await processDelivery(); });
-      return NextResponse.json({ reminders });
+      return NextResponse.json({
+        reminders: reminders.map(reminder => reminder.userId === user.id
+          ? reminder
+          : { ...reminder, callPhone: null }),
+      });
     });
   } catch (error) {
     return handleApiError(error);
@@ -107,9 +113,28 @@ async function POSTHandler(request: Request) {
       return NextResponse.json({ error: "Invalid reminder date/time." }, { status: 400 });
     }
 
+    let companyName: string | null = null;
+    let callPhone: string | null = null;
+    if (parsed.dataRecordId) {
+      if (!hasUserPermission(user, "leads:read")) return forbiddenResponse();
+      const record = await withOrganization(user.organizationId, async () => {
+        const scope = await crmReadScopes(user);
+        return prisma.dataRecord.findFirst({
+          where: { id: parsed.dataRecordId, ownerId: scope.ownerIds, company: scope.sheetCompany },
+          select: reminderDataSelect,
+        });
+      });
+      if (!record) return NextResponse.json({ error: "Data record not found." }, { status: 404 });
+      const option = reminderDataOption(record);
+      companyName = option.name;
+      callPhone = option.callPhone;
+    }
+
     const reminder = await prisma.reminder.create({
       data: {
         title: parsed.title,
+        companyName,
+        callPhone,
         message: parsed.message || null,
         remindAt,
         minutesBefore: parsed.minutesBefore,

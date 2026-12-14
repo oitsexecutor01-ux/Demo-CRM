@@ -27,10 +27,16 @@ import { playAlarmChime, prepareAlarmAudio, showBrowserNotification } from "@/li
 import { formatInTimezone, toIstDateTimeInput } from "@/lib/timezone";
 import { attendanceDate } from "@/lib/attendance";
 
+import type { reminderDataOption } from "@/lib/reminder-data";
+
+type DataOption = ReturnType<typeof reminderDataOption>;
+
 interface ReminderRow {
   id: string;
   title: string;
   message?: string | null;
+  companyName?: string | null;
+  callPhone?: string | null;
   remindAt: string;
   minutesBefore: number;
   status: "PENDING" | "DELIVERED" | "SNOOZED" | "COMPLETED";
@@ -54,6 +60,13 @@ export default function RemindersPage() {
   // Create custom reminder modal
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
+  const dataRequest = useRef(0);
+  const [selectedData, setSelectedData] = useState<DataOption | null>(null);
+  const [dataSearch, setDataSearch] = useState("");
+  const [dataOptions, setDataOptions] = useState<DataOption[]>([]);
+  const [dataStatus, setDataStatus] = useState<"loading" | "ready" | "error">("loading");
+  const dataResults = dataOptions.filter(record => matchesSearch(dataSearch,
+    record.name, record.contactName, record.callPhone, record.city, record.owner));
   const [message, setMessage] = useState("");
   const [remindAt, setRemindAt] = useState("");
   const [createError, setCreateError] = useState("");
@@ -85,6 +98,26 @@ export default function RemindersPage() {
   useEffect(() => {
     void Promise.resolve().then(() => loadReminders());
   }, [loadReminders]);
+
+  const openCreate = async () => {
+    const requestId = ++dataRequest.current;
+    setCreateError("");
+    setSelectedData(null);
+    setDataSearch("");
+    setDataStatus("loading");
+    setRemindAt(toIstDateTimeInput(new Date(Date.now() + 15 * 60 * 1000)));
+    setCreateOpen(true);
+    try {
+      const response = await fetch("/api/data?view=reminder-picker", { cache: "no-store" });
+      if (!response.ok) throw new Error("Unable to load Data records.");
+      const { records } = await response.json();
+      if (requestId !== dataRequest.current) return;
+      setDataOptions(records);
+      setDataStatus("ready");
+    } catch {
+      if (requestId === dataRequest.current) setDataStatus("error");
+    }
+  };
 
   const handleTestAlarm = async () => {
     setError("");
@@ -131,7 +164,7 @@ export default function RemindersPage() {
       const res = await fetch("/api/reminders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, message: message || null, remindAt, minutesBefore: 5 }),
+        body: JSON.stringify({ title, message: message || null, remindAt, minutesBefore: 5, dataRecordId: selectedData?.id }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -174,7 +207,7 @@ export default function RemindersPage() {
     }
   };
 
-  const visibleRows = reminders.filter(row => attendanceDate(new Date(row.remindAt)) === date && matchesSearch(search, row.title, row.message, row.user.name, row.status, row.targetType, row.remindAt));
+  const visibleRows = reminders.filter(row => attendanceDate(new Date(row.remindAt)) === date && matchesSearch(search, row.title, row.message, row.companyName, row.user.name, row.status, row.targetType, row.remindAt));
 
   return (
     <div className="space-y-6">
@@ -196,11 +229,7 @@ export default function RemindersPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setCreateError("");
-              setRemindAt(toIstDateTimeInput(new Date(Date.now() + 15 * 60 * 1000)));
-              setCreateOpen(true);
-            }}
+            onClick={openCreate}
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
           >
             <Plus className="h-4 w-4" />
@@ -291,10 +320,16 @@ export default function RemindersPage() {
                   </span>
                   <span>Offset: {r.minutesBefore}m before</span>
                   <span>Owner: {r.user.name}</span>
+                  {r.companyName && <span>{r.companyName}</span>}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {r.callPhone && (
+                  <a href={`tel:+${r.callPhone}`} className="rounded-xl border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                    Call
+                  </a>
+                )}
                 <a
                   href={`/api/reminders/${r.id}/ics`}
                   className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -359,6 +394,45 @@ export default function RemindersPage() {
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
             />
           </div>
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-semibold text-slate-700">Data record (optional)</legend>
+            {selectedData ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2 text-sm">
+                <div>
+                  <p className="font-medium">{selectedData.name}</p>
+                  <p className="text-xs text-slate-600">
+                    {selectedData.callPhone ? [selectedData.contactName, `+${selectedData.callPhone}`].filter(Boolean).join(" · ") : "No phone number saved on this record."}
+                  </p>
+                </div>
+                <button type="button" disabled={submitting} onClick={() => setSelectedData(null)} className="text-xs font-semibold text-indigo-700">Clear selection</button>
+              </div>
+            ) : (
+              <>
+                <SearchBox value={dataSearch} onChange={setDataSearch} label="Search Data records" placeholder="Company, contact or phone…" />
+                {dataStatus === "loading" && <p role="status" className="text-xs text-slate-600">Loading Data records…</p>}
+                {dataStatus === "error" && <p role="status" className="text-xs text-slate-600">Data records unavailable.</p>}
+                {dataStatus === "ready" && (
+                  dataResults.length ? (
+                    <>
+                      <ul aria-label="Data records" className="max-h-40 overflow-y-auto rounded-xl border border-slate-200">
+                        {dataResults.slice(0, 25).map(record => (
+                          <li key={record.id} className="border-b border-slate-100 last:border-0">
+                            <button type="button" disabled={submitting} onClick={() => setSelectedData(record)} className="w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 focus-visible:bg-indigo-50">
+                              <span className="block font-medium">{record.name}</span>
+                              <span className="block text-xs text-slate-600">
+                                {[record.contactName, record.callPhone && `+${record.callPhone}`, record.city, record.owner].filter(Boolean).join(" · ")}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {dataResults.length > 25 && <p className="text-xs text-slate-600">Showing 25 of {dataResults.length} records. Refine your search to narrow the list.</p>}
+                    </>
+                  ) : <p role="status" className="text-xs text-slate-600">No matching Data records.</p>
+                )}
+              </>
+            )}
+          </fieldset>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Remind At (IST) *

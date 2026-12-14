@@ -301,6 +301,7 @@ export const reminderSchema = z.object({
   title: z.string().trim().min(2, "Title is required").max(180),
   message: z.string().trim().max(1000).optional().nullable(),
   remindAt: dateTimeSchema,
+  dataRecordId: z.string().trim().min(1).max(100).optional(),
   minutesBefore: z.coerce.number().int().min(0).max(10080).default(5),
 });
 
