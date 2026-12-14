@@ -45,4 +45,4 @@ async function POSTHandler(request: Request) {
   } catch (error) { return handleApiError(error); }
 }
 
-export const POST = withRealtime("chat", POSTHandler);
+export const POST = withRealtime("chat", POSTHandler, { deferPublish: true });

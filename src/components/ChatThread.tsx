@@ -24,6 +24,7 @@ export function ChatThread({ channel, userId, onSent }: { channel: string; userI
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
+  const [sendError, setSendError] = useState("");
   const [blocked, setBlocked] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const firstLoad = useRef(true);
@@ -71,11 +72,13 @@ export function ChatThread({ channel, userId, onSent }: { channel: string; userI
     if (!lastMessage || document.hidden) return;
     const controller = new AbortController();
     // Only acknowledge the newest message after the user has scrolled to it.
+    let marked = false;
     const mark = () => {
-      if (document.hidden || !nearBottom.current) return;
+      if (document.hidden || !nearBottom.current || marked) return;
+      marked = true;
       void fetch("/api/chat/read", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channel, messageId: lastMessage.id }), signal: controller.signal,
-      }).catch(() => {});
+      }).then(response => { if (!response.ok) marked = false; }).catch(() => { marked = false; });
     };
     mark();
     const element = container.current;
@@ -105,19 +108,27 @@ export function ChatThread({ channel, userId, onSent }: { channel: string; userI
     event.preventDefault();
     const text = body.trim();
     if (!text || sending || blocked) return;
-    setSending(true); setError("");
+    setSending(true); setSendError("");
     // Retrying after a lost response reuses the ID, so the message is not duplicated.
     if (pending.current?.body !== text) pending.current = { id: crypto.randomUUID(), body: text };
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch("/api/chat/messages", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel, ...pending.current }),
+        body: JSON.stringify({ channel, ...pending.current }), signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to send message.");
       nearBottom.current = true;
       setMessages(current => mergeMessages(current, [data.message])); setBody(""); pending.current = null; onSent();
-    } catch (error) { setError(error instanceof Error ? error.message : "Unable to send message."); }
-    finally { setSending(false); }
+    } catch (error) {
+      setSendError(controller.signal.aborted
+        ? "CRM is taking longer than expected. Press Send again to retry safely."
+        : error instanceof Error ? error.message : "Unable to send message.");
+    } finally {
+      clearTimeout(timeout);
+      setSending(false);
+    }
   }
 
   return <>
@@ -141,7 +152,7 @@ export function ChatThread({ channel, userId, onSent }: { channel: string; userI
         </div>;
       })}
     </div>
-    {error && <p role="alert" className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</p>}
+    {(sendError || error) && <p role="alert" className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{sendError || error}</p>}
     <form onSubmit={send} className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 sm:p-4">
       <textarea aria-label="Message" placeholder="Write a message…" value={body} onChange={event => setBody(event.target.value)} maxLength={4000} rows={2} disabled={sending || blocked}
         onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { prisma } from "../prisma";
 import { getSession } from "../auth";
 import { realtimeAudience, chatAudience, responseOwners } from "./audience";
@@ -26,7 +27,7 @@ export async function notifyRealtimeOwners(topic: RealtimeTopic, ownerIds: strin
 
 // Route wrappers publish only after a successful, committed mutation. Failure of
 // the optional relay never changes the response of an already saved mutation.
-export function withRealtime<Args extends unknown[]>(topic: RealtimeTopic, handler: (...args: Args) => Promise<Response>) {
+export function withRealtime<Args extends unknown[]>(topic: RealtimeTopic, handler: (...args: Args) => Promise<Response>, options?: { deferPublish?: boolean }) {
   return async (...args: Args): Promise<Response> => {
     if (!process.env.REALTIME_PUBLISH_URL || !process.env.REALTIME_SECRET) return handler(...args);
     const request = args[0] instanceof Request ? args[0] : undefined;
@@ -44,27 +45,33 @@ export function withRealtime<Args extends unknown[]>(topic: RealtimeTopic, handl
     const response = await handler(...args);
     if (!response.ok) return response;
     if (request && new URL(request.url).pathname === "/api/data/bulk-import" && response.status !== 201) return response;
-    try {
-      const session = await getSession();
-      if (!session) return response;
-      const data = await response.clone().json().catch(() => null);
-      const members = await prisma.user.findMany({ select: { id: true, organizationId: true, name: true, roleTitle: true, departmentName: true, isOwner: true, role: true, orgRole: true, reportsToId: true, department: true, isActive: true } });
-      const owners = [...responseOwners(data), ...oldOwners, session.sub, ...(assignedToId ? [assignedToId] : [])];
-      if (request?.method === "DELETE" && new URL(request.url).pathname.split("/").filter(Boolean).length === 2) owners.push(...reportingBranchIds(session.sub, members));
-      let audience = topic === "notes" ? [session.sub] : realtimeAudience(owners, members);
-      if (topic === "chat") {
-        // A read receipt only changes the current member's unread counter.
-        const channel = data?.message?.channel;
-        audience = typeof channel === "string" ? chatAudience(channel, members) : [session.sub];
-      }
-      if (["team", "services"].includes(topic)) audience = members.filter(member => member.isActive).map(member => member.id);
-      await publishRealtime(topic === "follow-ups" ? [topic, "reminders"] : [topic], audience);
-      if (topic === "follow-ups") {
-        const departments = new Set(members.filter(member => owners.includes(member.id)).map(member => chatDepartment(member, members)).filter(Boolean));
-        const chatViewers = [...departments].flatMap(department => chatAudience(`department:${department}`, members));
-        await publishRealtime(["chat"], chatViewers);
-      }
-    } catch (error) { console.warn("[Realtime] Saved change; live refresh deferred to reconnect/poll.", error instanceof Error ? error.message : "Relay unavailable"); }
+    // Clone before the response stream is consumed by Next.js.
+    const eventResponse = response.clone();
+    const publish = async () => {
+      try {
+        const session = await getSession();
+        if (!session) return;
+        const data = await eventResponse.json().catch(() => null);
+        const members = await prisma.user.findMany({ select: { id: true, organizationId: true, name: true, roleTitle: true, departmentName: true, isOwner: true, role: true, orgRole: true, reportsToId: true, department: true, isActive: true } });
+        const owners = [...responseOwners(data), ...oldOwners, session.sub, ...(assignedToId ? [assignedToId] : [])];
+        if (request?.method === "DELETE" && new URL(request.url).pathname.split("/").filter(Boolean).length === 2) owners.push(...reportingBranchIds(session.sub, members));
+        let audience = topic === "notes" ? [session.sub] : realtimeAudience(owners, members);
+        if (topic === "chat") {
+          // A read receipt only changes the current member's unread counter.
+          const channel = data?.message?.channel;
+          audience = typeof channel === "string" ? chatAudience(channel, members) : [session.sub];
+        }
+        if (["team", "services"].includes(topic)) audience = members.filter(member => member.isActive).map(member => member.id);
+        await publishRealtime(topic === "follow-ups" ? [topic, "reminders"] : [topic], audience);
+        if (topic === "follow-ups") {
+          const departments = new Set(members.filter(member => owners.includes(member.id)).map(member => chatDepartment(member, members)).filter(Boolean));
+          const chatViewers = [...departments].flatMap(department => chatAudience(`department:${department}`, members));
+          await publishRealtime(["chat"], chatViewers);
+        }
+      } catch (error) { console.warn("[Realtime] Saved change; live refresh deferred to reconnect/poll.", error instanceof Error ? error.message : "Relay unavailable"); }
+    };
+    if (options?.deferPublish) after(publish);
+    else await publish();
     return response;
   };
 }
