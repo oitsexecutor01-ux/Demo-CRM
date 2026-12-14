@@ -10,28 +10,57 @@ const endpoint = "/api/reminders/push-subscribe";
 let subscriptionRevision = 0;
 const pendingRegistrations = new Set<Promise<unknown>>();
 
+async function withTimeout<T>(task: Promise<T>, ms: number, message: string, onTimeout?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([task, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(message));
+        onTimeout?.();
+      }, ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function api(url: string, method = "GET", body?: unknown) {
-  const response = await fetch(url, { method, headers: { "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Unable to update push notifications.");
-  return data;
+  const controller = new AbortController();
+  const request = async () => {
+    const response = await fetch(url, {
+      method,
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unable to update push notifications.");
+    return data;
+  };
+  const testing = url === "/api/reminders/push-test";
+  return withTimeout(request(), testing ? 15000 : 8000, testing
+    ? "The test request took too long. Check the notification panel before retrying."
+    : "CRM took too long to respond. Check your connection, then try again.", () => controller.abort());
 }
 
 async function syncSubscription(registration: ServiceWorkerRegistration, subscription: PushSubscription, config: PushConfig, revision = subscriptionRevision) {
   let firebaseToken: string | undefined;
   if (config.firebase && config.publicKey && Notification.permission === "granted") {
-    try {
+    async function registerWithFirebase(vapidKey: string, firebase: FirebaseConfig) {
       const [{ getApps, initializeApp }, { getMessaging, getToken, isSupported }] = await Promise.all([
         import("@firebase/app"),
         import("@firebase/messaging"),
       ]);
       if (await isSupported()) {
-        const app = getApps().find(app => app.name === "crm-push") ?? initializeApp(config.firebase, "crm-push");
-        firebaseToken = await getToken(getMessaging(app), {
-          vapidKey: config.publicKey,
+        const app = getApps().find(app => app.name === "crm-push") ?? initializeApp(firebase, "crm-push");
+        return await getToken(getMessaging(app), {
+          vapidKey,
           serviceWorkerRegistration: registration,
         }) || undefined;
       }
+    }
+    try {
+      firebaseToken = await withTimeout(registerWithFirebase(config.publicKey, config.firebase), 5000, "Firebase registration timed out");
     } catch (error) {
       const code = (error as { code?: string }).code;
       console.warn("[Firebase Push] Device registration failed", code || (error instanceof Error ? error.message : "unknown"));
@@ -95,7 +124,7 @@ export function PushNotifications() {
         return;
       }
       if (active) setSupported(true);
-      const registration = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+      const registration = await withTimeout(navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }), 8000, "The notification service could not start. Refresh CRM and try again.");
       const subscription = await registration.pushManager.getSubscription();
       const config = await api(endpoint);
       if (!active) return;
@@ -137,16 +166,25 @@ export function PushNotifications() {
         const firebaseStatus = config.firebase && !firebaseEnabled ? " Firebase registration did not complete." : "";
         setMessage(`${provider} accepted the test. This browser hasn’t confirmed receipt yet.${firebaseStatus}`);
       } else {
+        const revision = subscriptionRevision;
+        setMessage("Waiting for browser notification permission…");
         // Request directly from the user gesture (required by Safari).
-        const permission = await Notification.requestPermission();
+        const permission = await withTimeout(Notification.requestPermission(), 20000, "Open this site’s browser permissions, allow notifications, then try again.");
         if (permission !== "granted") throw new Error("Allow notifications in browser/site settings to enable push.");
         const config: PushConfig = await api(endpoint);
         if (!config.vapidConfigured || !config.publicKey) throw new Error("Push delivery is awaiting server configuration.");
-        await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
-        const registration = await navigator.serviceWorker.ready;
+        setMessage("Starting the browser notification service…");
+        const startWorker = async () => {
+          await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+          return navigator.serviceWorker.ready;
+        };
+        const registration = await withTimeout(startWorker(), 8000, "The notification service could not start. Refresh CRM and try again.");
         const bytes = Uint8Array.from(atob(config.publicKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-        const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
-        const firebaseEnabled = await syncSubscription(registration, subscription, config);
+        setMessage("Connecting this device to push notifications…");
+        const subscribe = async () => await registration.pushManager.getSubscription()
+          || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+        const subscription = await withTimeout(subscribe(), 8000, "The browser push service took too long to respond. Check your connection, then try again.");
+        const firebaseEnabled = await syncSubscription(registration, subscription, config, revision);
         setEnabled(true);
         setMessage(`Notifications enabled on this device via ${firebaseEnabled ? "Firebase" : "Web Push"}. Send a test to check delivery.`);
       }
