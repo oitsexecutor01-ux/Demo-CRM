@@ -2,7 +2,7 @@ import "./helpers/next-request-context";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import type { OrgRole, UserRole } from "@prisma/client";
+import { Prisma, type OrgRole, type UserRole } from "@prisma/client";
 import { prisma, systemPrisma } from "../src/lib/prisma";
 import { SESSION_COOKIE_NAME, signSessionToken } from "../src/lib/auth";
 import { GET as listActivities } from "../src/app/api/activities/route";
@@ -51,7 +51,7 @@ function matches(value: unknown, filter: unknown): boolean {
 }
 
 const person = (id: string, orgRole: OrgRole | null, reportsToId: string | null, role: UserRole = "SALES_STAFF") =>
-  ({ id, name: id, email: `${id}@example.invalid`, role, orgRole, reportsToId, isActive: true });
+  ({ id, name: id, email: `${id}@example.invalid`, role, orgRole, reportsToId, isActive: true, organizationId: "legacy-sivan-films" });
 
 test("CRM lists, direct record and calendar requests, dashboard and reports use reporting-line visibility", async (t) => {
   const founder = person("founder", "FOUNDER", null, "FOUNDER_ADMIN");
@@ -111,7 +111,12 @@ test("CRM lists, direct record and calendar requests, dashboard and reports use 
     stub(prisma[model], "findFirst", async ({ where }: { where: Row }) => rows.find(row => matches(row, where)) ?? null);
   }
 
-  stub(systemPrisma.organization, "findUnique", async () => ({ isSuspended: false }));
+  let deliveryChecks = 0;
+  stub(systemPrisma.organization, "findUnique", async () => {
+    deliveryChecks++;
+    throw new Prisma.PrismaClientInitializationError("Test delivery database unavailable", "6", "P1001");
+  });
+  const afterResponse: Array<() => Promise<void>> = [];
   let viewer = exec1;
   stub(prisma.user, "findUnique", async () => viewer);
   stub(prisma.user, "findMany", async ({ where }: { where?: Row }) => users.filter(user => matches(user, where)));
@@ -120,7 +125,7 @@ test("CRM lists, direct record and calendar requests, dashboard and reports use 
 
   async function call(path: string, handler: (request: Request) => Promise<Response>, init?: RequestInit): Promise<Response> {
     const token = await signSessionToken({ ...viewer, sub: viewer.id });
-    return workAsyncStorage.run({ route: path }, () =>
+    return workAsyncStorage.run({ route: path, afterContext: { after: (callback: () => Promise<void>) => afterResponse.push(callback) } }, () =>
       workUnitAsyncStorage.run({ type: "request", phase: "render", cookies: {
         get: (name: string) => name === SESSION_COOKIE_NAME ? { value: token } : undefined,
       } }, () => handler(new Request(`http://localhost/api/${path}`, init))));
@@ -176,4 +181,29 @@ test("CRM lists, direct record and calendar requests, dashboard and reports use 
   for (const [path, handler] of directReads) {
     assert.equal((await call(path, req => handler(req, id))).status, 200);
   }
+
+  viewer = exec1;
+  afterResponse.length = 0;
+  const reminderRead = prisma.reminder.findMany.bind(prisma.reminder);
+  let transientFailure = true;
+  stub(prisma.reminder, "findMany", (...args: Parameters<typeof reminderRead>) => {
+    if (transientFailure) {
+      transientFailure = false;
+      throw new Prisma.PrismaClientKnownRequestError("Test pool timeout", { code: "P2024", clientVersion: "6" });
+    }
+    return reminderRead(...args);
+  });
+  const calendarResponse = await call("reminders?calendar=true&month=2099-01", listReminders);
+  assert.equal(calendarResponse.status, 200);
+  assert.deepEqual(await calendarResponse.json(), { counts: { "2099-01-01": 2 } });
+  assert.equal(transientFailure, false);
+  assert.equal(afterResponse.length, 0);
+
+  const listResponse = await call("reminders?date=2099-01-01", listReminders);
+  assert.equal(listResponse.status, 200);
+  assert.equal((await listResponse.json()).reminders.length, 2);
+  assert.equal(deliveryChecks, 0);
+  assert.equal(afterResponse.length, 1);
+  await afterResponse[0]();
+  assert.equal(deliveryChecks, 1);
 });

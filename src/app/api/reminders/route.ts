@@ -1,6 +1,7 @@
 import { withRealtime } from "@/lib/realtime/publish";
 import { crmReadScopes } from "@/lib/org-access";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { withOrganization } from "@/lib/tenant-context";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
@@ -13,6 +14,14 @@ import { attendanceMonthSchema } from "@/lib/attendance";
 import { calendarMonthRange, countCalendarDates, eventDay } from "@/lib/dashboard-calendar";
 
 export async function GET(request: Request) {
+  const response = await readReminders(request);
+  if (response.status !== 503 || (await response.clone().json()).code !== "DATABASE_UNAVAILABLE") return response;
+
+  await new Promise<void>(resolve => setTimeout(resolve, 300));
+  return readReminders(request);
+}
+
+async function readReminders(request: Request) {
   const { user, errorResponse } = await requireAuth("reminders:read");
   if (errorResponse) return errorResponse;
 
@@ -21,59 +30,65 @@ export async function GET(request: Request) {
     const day = searchParams.get("date") ? logDateSchema.parse(searchParams.get("date")) : undefined;
     const calendar = searchParams.get("calendar") === "true";
     const month = calendar ? calendarMonthRange(attendanceMonthSchema.parse(searchParams.get("month"))) : undefined;
-    // Also process any due reminders on fetch so status stays fresh
-    await processDueReminders(user.organizationId || "legacy-sivan-films");
-
     const status = searchParams.get("status")?.trim() || "";
     const dueOnly = searchParams.get("dueOnly") === "true";
 
-    const scope = await crmReadScopes(user);
-    const where: Prisma.ReminderWhereInput = { AND: [scope.reminder] };
-    if (month) {
-      where.remindAt = { gte: month.start, lt: month.end };
-    } else if (day) {
-      const start = parseIstDateTime(`${day}T00:00`);
-      where.remindAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
-    }
-    if (status) {
-      where.status = status as Prisma.EnumReminderStatusFilter;
-    }
-    if (dueOnly) {
-      where.status = "DELIVERED";
-      where.userId = user.id;
-    }
-
-    if (calendar) {
-      const reminders = await prisma.reminder.findMany({ where, select: { remindAt: true } });
-      return NextResponse.json({ counts: countCalendarDates(reminders.map(reminder => eventDay(reminder.remindAt))) }, { headers: { "Cache-Control": "private, no-store" } });
-    }
-    const reminders = await prisma.reminder.findMany({
-      where,
-      orderBy: [{ remindAt: "asc" }],
-      include: {
-        user: { select: { id: true, name: true } },
-        followUp: {
-          select: {
-            id: true,
-            title: true,
-            dueAt: true,
-            company: { select: { id: true, name: true } },
-            enquiry: { where: scope.enquiry, select: { id: true, title: true } },
-          },
-        },
-        appointment: {
-          select: {
-            id: true,
-            title: true,
-            startsAt: true,
-            type: true,
-            company: { select: { id: true, name: true } },
-          },
-        },
-      },
+    const processDelivery = () => processDueReminders(user.organizationId).catch(error => {
+      console.error("[Reminders] Unable to check due deliveries:", error);
     });
+    // The due-only client expects the latest delivered status before it reads.
+    if (dueOnly && !calendar) await processDelivery();
 
-    return NextResponse.json({ reminders });
+    return await withOrganization(user.organizationId, async () => {
+      const scope = await crmReadScopes(user);
+      const where: Prisma.ReminderWhereInput = { AND: [scope.reminder] };
+      if (month) {
+        where.remindAt = { gte: month.start, lt: month.end };
+      } else if (day) {
+        const start = parseIstDateTime(`${day}T00:00`);
+        where.remindAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
+      }
+      if (status) {
+        where.status = status as Prisma.EnumReminderStatusFilter;
+      }
+      if (dueOnly) {
+        where.status = "DELIVERED";
+        where.userId = user.id;
+      }
+
+      if (calendar) {
+        const reminders = await prisma.reminder.findMany({ where, select: { remindAt: true } });
+        return NextResponse.json({ counts: countCalendarDates(reminders.map(reminder => eventDay(reminder.remindAt))) }, { headers: { "Cache-Control": "private, no-store" } });
+      }
+      const reminders = await prisma.reminder.findMany({
+        where,
+        orderBy: [{ remindAt: "asc" }],
+        include: {
+          user: { select: { id: true, name: true } },
+          followUp: {
+            select: {
+              id: true,
+              title: true,
+              dueAt: true,
+              company: { select: { id: true, name: true } },
+              enquiry: { where: scope.enquiry, select: { id: true, title: true } },
+            },
+          },
+          appointment: {
+            select: {
+              id: true,
+              title: true,
+              startsAt: true,
+              type: true,
+              company: { select: { id: true, name: true } },
+            },
+          },
+        },
+      });
+
+      if (!dueOnly) after(async () => { await processDelivery(); });
+      return NextResponse.json({ reminders });
+    });
   } catch (error) {
     return handleApiError(error);
   }

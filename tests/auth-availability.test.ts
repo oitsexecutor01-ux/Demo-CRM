@@ -82,7 +82,7 @@ test("auth and dashboard return JSON 503 during database outages and recover wit
       const response = await call(handler);
       assert.equal(response.status, 503);
       assert.match(response.headers.get("content-type") ?? "", /application\/json/);
-      assert.deepEqual(await response.json(), { error: "Database is temporarily unavailable. Please try again shortly." });
+      assert.deepEqual(await response.json(), { error: "Database is temporarily unavailable. Please try again shortly.", code: "DATABASE_UNAVAILABLE" });
       assert.equal((await call(handler, false)).status, 401);
     }
     Reflect.set(prisma.user, "findUnique", async () => ({ id: "test-user", name: "Test", email: "test@example.invalid", role: "SALES_STAFF", isActive: true }));

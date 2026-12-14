@@ -78,7 +78,7 @@ export function handleApiError(error: unknown) {
   ) {
     console.error("[CRM Database Unavailable]:", error);
     return NextResponse.json(
-      { error: "Database is temporarily unavailable. Please try again shortly." },
+      { error: "Database is temporarily unavailable. Please try again shortly.", code: "DATABASE_UNAVAILABLE" },
       { status: 503 }
     );
   }
