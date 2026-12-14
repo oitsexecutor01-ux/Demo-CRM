@@ -45,6 +45,7 @@ self.addEventListener("push", (event) => {
   }
 
   if (data.expiresAt && Date.now() > data.expiresAt) return;
+  const alarm = data.alarm === "1" && typeof data.reminderId === "string";
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
@@ -53,6 +54,12 @@ self.addEventListener("push", (event) => {
       badge: "/pwa/oits-crm-192.png",
       data: { url: data.url || "/reminders" },
       requireInteraction: true,
+      ...(alarm ? { silent: false, vibrate: [300, 150, 300, 150, 450] } : {}),
+    }).then(async () => {
+      if (!alarm) return;
+      const clients = await self.clients.matchAll({ type: "window" });
+      const visible = clients.find(client => client.focused) || clients.find(client => client.visibilityState === "visible");
+      visible?.postMessage({ type: "crm-reminder-alarm", id: data.reminderId });
     })
   );
 });

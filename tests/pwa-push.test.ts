@@ -48,15 +48,19 @@ test("subscribed reminders remain retryable when delivery credentials are missin
 
 test("push displays branded device notification and confines clicks to CRM origin", async () => {
   const handlers = new Map<string, (event: unknown) => void>();
-  let shown: { title: string; options: { icon: string; tag: string } } | undefined;
+  let shown: { title: string; options: { icon: string; tag: string; silent?: boolean; vibrate?: number[] } } | undefined;
   let opened: string | undefined;
+  let alarmMessage: { type: string; id: string } | undefined;
   runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
     URL,
     self: {
       location: { origin: "https://crm.test" },
       addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
-      registration: { showNotification: async (title: string, options: { icon: string; tag: string }) => { shown = { title, options }; } },
-      clients: { matchAll: async () => [], openWindow: async (url: string) => { opened = url; } },
+      registration: { showNotification: async (title: string, options: { icon: string; tag: string; silent?: boolean; vibrate?: number[] }) => { shown = { title, options }; } },
+      clients: {
+        matchAll: async () => [{ url: "https://crm.test/reminders", focused: true, postMessage: (message: { type: string; id: string }) => { alarmMessage = message; } }],
+        openWindow: async (url: string) => { opened = url; },
+      },
     },
   });
   let work: Promise<unknown> | undefined;
@@ -66,13 +70,18 @@ test("push displays branded device notification and confines clicks to CRM origi
   assert.equal(shown?.title, "Call ABC");
   assert.equal(shown?.options.icon, "/pwa/oits-crm-192.png");
   assert.equal(shown?.options.tag, "r1");
+  assert.equal(Boolean(alarmMessage), false);
   handlers.get("push")!({
-    data: { json: () => ({ from: "123456", data: { crmReminder: "1", title: "Firebase reminder", body: "Due now", reminderId: "r2", url: "/reminders" } }) },
+    data: { json: () => ({ from: "123456", data: { crmReminder: "1", alarm: "1", title: "Firebase reminder", body: "Due now", reminderId: "r2", url: "/reminders" } }) },
     waitUntil,
   });
   await work;
   assert.equal(shown?.title, "Firebase reminder");
   assert.equal(shown?.options.tag, "r2");
+  assert.equal(shown?.options.silent, false);
+  assert.equal(shown?.options.vibrate?.join(","), "300,150,300,150,450");
+  assert.equal(alarmMessage?.id, "r2");
+  assert.equal(alarmMessage?.type, "crm-reminder-alarm");
   handlers.get("notificationclick")!({ notification: { close() {}, data: { url: "https://evil.test" } }, waitUntil });
   await work;
   assert.equal(opened, "https://crm.test/reminders");

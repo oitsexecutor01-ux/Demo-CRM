@@ -1,6 +1,8 @@
 "use client";
 
-export function playAlarmChime() {
+let alarmAudio: AudioContext | undefined;
+
+export async function prepareAlarmAudio() {
   if (typeof window === "undefined") return;
   const AudioCtx =
     window.AudioContext ||
@@ -8,23 +10,36 @@ export function playAlarmChime() {
   if (!AudioCtx) return;
 
   try {
-    const ctx = new AudioCtx();
+    alarmAudio ??= new AudioCtx();
+    if (alarmAudio.state !== "running") await alarmAudio.resume();
+  } catch {
+    // The browser may require a fresh user gesture before allowing audio.
+  }
+}
+
+export function playAlarmChime() {
+  const ctx = alarmAudio;
+  if (ctx?.state !== "running") return false;
+  try {
     const notes = [880, 1108.73, 1318.51];
-    notes.forEach((freq, idx) => {
+    [...notes, ...notes, ...notes].forEach((freq, idx) => {
+      const start = ctx.currentTime + Math.floor(idx / notes.length) * 1.1 + (idx % notes.length) * 0.14;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.14 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.35);
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + idx * 0.14);
-      osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
+      osc.start(start);
+      osc.stop(start + 0.36);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
     });
+    return true;
   } catch {
-    // Ignore autoplay blocks
+    return false;
   }
 }
 
@@ -34,6 +49,9 @@ export async function showBrowserNotification(title: string, body: string) {
     await Notification.requestPermission();
   }
   if (Notification.permission === "granted") {
-    new Notification(title, { body, tag: "oits-crm-alarm" });
+    const registration = await navigator.serviceWorker?.getRegistration("/");
+    const options = { body, tag: "oits-crm-alarm" };
+    if (registration?.active) await registration.showNotification(title, options);
+    else new Notification(title, options);
   }
 }

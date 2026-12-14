@@ -23,7 +23,7 @@ import {
 import { useAuth } from "@/components/AppShell";
 import { canEditWork } from "@/lib/work-permissions";
 import { Modal } from "@/components/Modal";
-import { playAlarmChime, showBrowserNotification } from "@/lib/alarm";
+import { playAlarmChime, prepareAlarmAudio, showBrowserNotification } from "@/lib/alarm";
 import { formatInTimezone, toIstDateTimeInput } from "@/lib/timezone";
 import { attendanceDate } from "@/lib/attendance";
 
@@ -88,16 +88,14 @@ export default function RemindersPage() {
 
   const handleTestAlarm = async () => {
     setError("");
-    playAlarmChime();
-    await showBrowserNotification(
-      "Test Alarm — OITS CRM",
-      "Reminder audio and notification delivery verified."
-    );
+    await prepareAlarmAudio();
+    const played = playAlarmChime();
     try {
+      await showBrowserNotification("Test Alarm — OITS CRM", "This is a reminder alarm preview.");
       const res = await fetch("/api/reminders/test-alarm", { method: "POST" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Failed to log test alarm.");
-      setAlarmMessage("Test alarm triggered, logged on server, and chime played.");
+      setAlarmMessage(played ? "Test alarm logged and chime played." : "Test alarm logged. Browser audio wasn’t available.");
       void loadReminders();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to trigger test alarm.");

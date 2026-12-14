@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
+import { playAlarmChime, prepareAlarmAudio } from "@/lib/alarm";
 
 type FirebaseConfig = { apiKey: string; appId: string; messagingSenderId: string; projectId: string };
 type PushConfig = { vapidConfigured: boolean; publicKey: string | null; firebase: FirebaseConfig | null };
@@ -88,6 +89,23 @@ export function SyncDevicePush({ userId }: { userId?: string }) {
       if (registration && subscription) await syncSubscription(registration, subscription, await api(endpoint), revision);
     }
     void sync().catch(() => {});
+  }, [userId]);
+  useEffect(() => {
+    if (!userId || !("serviceWorker" in navigator) || !("Notification" in window)) return;
+    let lastAlarmId: string | undefined;
+    const unlock = () => { if (Notification.permission === "granted") void prepareAlarmAudio(); };
+    const onAlarm = (event: MessageEvent) => {
+      if (event.data?.type !== "crm-reminder-alarm" || typeof event.data.id !== "string") return;
+      if (event.data.id !== lastAlarmId && playAlarmChime()) lastAlarmId = event.data.id;
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    navigator.serviceWorker.addEventListener("message", onAlarm);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      navigator.serviceWorker.removeEventListener("message", onAlarm);
+    };
   }, [userId]);
   return null;
 }
@@ -200,6 +218,6 @@ export function PushNotifications() {
       <button disabled={busy} onClick={() => void run(enabled ? "disable" : "enable")} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? "Please wait…" : enabled ? "Disable on this device" : "Enable notifications"}</button>
       {enabled && <button disabled={busy} onClick={() => void run("test")} className="rounded-xl border border-border px-4 py-2 text-sm disabled:opacity-50">Send test notification</button>}
     </div>}
-    <p className="mt-3 text-xs text-muted-foreground">Enable separately on each device. Sound and lock-screen visibility follow your device settings.</p>
+    <p className="mt-3 text-xs text-muted-foreground">Enable separately on each device. CRM plays a reminder chime while the page is open and browser audio is enabled. Background sound follows your device settings.</p>
   </section>;
 }

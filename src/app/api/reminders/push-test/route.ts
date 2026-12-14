@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     const subscription = endpoint && await prisma.pushSubscription.findFirst({ where: { userId: user.id, endpoint } });
     if (!subscription) return NextResponse.json({ error: "Enable notifications on this device first." }, { status: 400 });
     const tag = `push-test-${randomUUID()}`;
-    const payload = JSON.stringify({ title: "OITS CRM", body: "Device notifications are connected. Your follow-up and personal reminders will appear here.", url: "/reminders", reminderId: tag });
+    const payload = JSON.stringify({ title: "OITS CRM", body: "Device notifications are connected. Your follow-up and personal reminders will appear here.", url: "/reminders", reminderId: tag, alarm: "1" });
     const result = await sendDevicePush(subscription, payload, 3600, true);
     if (result !== "sent" && result !== "firebase-sent") return NextResponse.json({ error: "Push was not accepted. Re-enable notifications and try again." }, { status: 502 });
     return NextResponse.json({ success: true, tag, provider: result === "firebase-sent" ? "firebase" : "web-push" });
