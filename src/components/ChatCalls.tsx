@@ -110,7 +110,11 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
   async function connect(input: object) {
     if (busy.current || active) return;
     busy.current = true; setError(""); unlock();
-    try { const data = await action(input); setActive({ call: data.call, token: data.token, url: data.url }); await load(); }
+    try {
+      const data = await action(input);
+      setActive({ call: data.call, token: data.token, url: data.url });
+      void load().catch(() => {});
+    }
     catch (error) { setError(error instanceof Error ? error.message : "Unable to start call."); }
     finally { busy.current = false; }
   }
@@ -173,13 +177,21 @@ export function ChatCallButtons({ channel }: { channel: string }) {
 function CallRoom({ active, status, userId, onLeave, onEnd, onError }: { active: Active; status: ChatCall; userId: string; onLeave: () => void; onEnd: () => void; onError: (message: string) => void }) {
   const room = useRef<MediaRoom | null>(null);
   const media = useRef<HTMLDivElement>(null);
-  const [mic, setMic] = useState(true), [camera, setCamera] = useState(active.call.mode === "video");
+  const [mic, setMic] = useState(false), [camera, setCamera] = useState(false);
   const [connected, setConnected] = useState(false), [names, setNames] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const latest = useRef({ onError, onLeave });
   useEffect(() => { latest.current = { onError, onLeave }; });
   useEffect(() => {
     let cancelled = false;
+    let joined = false;
+    let closing = false;
+    function fail(error: unknown) {
+      if (cancelled || closing) return;
+      closing = true;
+      latest.current.onError(error instanceof Error ? error.message : "Unable to connect to the media room.");
+      latest.current.onLeave();
+    }
     async function connect() {
       const { Room, RoomEvent, Track } = await loadCallingSDK();
       if (cancelled) return;
@@ -202,21 +214,44 @@ function CallRoom({ active, status, userId, onLeave, onEnd, onError }: { active:
         }
       };
       [RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted].forEach(event => instance.on(event, render));
-      instance.on(RoomEvent.Disconnected, () => { if (!cancelled) { latest.current.onError("Call disconnected."); latest.current.onLeave(); } });
+      instance.on(RoomEvent.Disconnected, () => {
+        if (joined) fail(new Error("Connection to the media room was lost."));
+      });
       try {
         await instance.connect(active.url, active.token);
-        if (cancelled) { await instance.disconnect(); return; }
-        await instance.startAudio();
-        await instance.localParticipant.setMicrophoneEnabled(true);
-        if (active.call.mode === "video") await instance.localParticipant.setCameraEnabled(true);
-        if (cancelled) { await instance.disconnect(); return; }
-        setConnected(true); render();
+        if (cancelled) return;
       } catch (error) {
-        if (!cancelled) { latest.current.onError(error instanceof Error ? error.message : "Check microphone/camera permissions and retry."); latest.current.onLeave(); }
+        fail(error);
         await instance.disconnect();
+        return;
       }
+      joined = true;
+      setConnected(true);
+      render();
+      // A blocked speaker or unavailable capture device can be retried in the room.
+      void instance.startAudio().catch(() => {
+        if (!cancelled && !closing) latest.current.onError("Select Enable speaker audio to hear the call.");
+      });
+      const deviceErrors: string[] = [];
+      try {
+        await instance.localParticipant.setMicrophoneEnabled(true);
+        if (!cancelled && !closing) setMic(true);
+      } catch (error) {
+        deviceErrors.push(`Microphone: ${error instanceof Error ? error.message : "Device unavailable."}`);
+      }
+      if (!cancelled && !closing && active.call.mode === "video") {
+        try {
+          await instance.localParticipant.setCameraEnabled(true);
+          if (!cancelled && !closing) setCamera(true);
+        } catch (error) {
+          deviceErrors.push(`Camera: ${error instanceof Error ? error.message : "Device unavailable."}`);
+        }
+      }
+      if (cancelled || closing) return;
+      if (deviceErrors.length) latest.current.onError(deviceErrors.join(" "));
+      setBusy(false);
     }
-    void connect().catch(error => { if (!cancelled) { latest.current.onError(error.message); latest.current.onLeave(); } });
+    void connect().catch(fail);
     return () => { cancelled = true; void room.current?.disconnect(); };
   }, [active]);
   async function toggle(kind: "mic" | "camera") {
