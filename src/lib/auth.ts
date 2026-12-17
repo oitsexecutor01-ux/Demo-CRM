@@ -34,6 +34,17 @@ export async function getAuthenticatedUser() {
         division: true,
         reportsToId: true,
         isActive: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            businessCategory: true,
+            customBusinessCategory: true,
+            enabledFeatures: true,
+            featuresConfigured: true,
+            onboardingCompleted: true,
+          },
+        },
       },
     }));
     if (!user || !user.isActive) return null;
@@ -66,6 +77,17 @@ export async function requireAuth(permission?: Permission) {
         division: true,
         reportsToId: true,
         isActive: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            businessCategory: true,
+            customBusinessCategory: true,
+            enabledFeatures: true,
+            featuresConfigured: true,
+            onboardingCompleted: true,
+          },
+        },
       },
     }));
 

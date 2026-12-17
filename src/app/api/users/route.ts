@@ -48,7 +48,7 @@ async function POSTHandler(request: Request) {
     if (orgRole ? !creatableRoles(user).includes(orgRole) : !legacyAdmin || !input.role) {
       throw new ApiError("You cannot create an account with this role.", 403);
     }
-    let parent = user;
+    let parent: Omit<typeof user, "organization"> = user;
     if (input.reportsToId && input.reportsToId !== user.id) {
       const scope = await crmReadScopes(user);
       const selected = await prisma.user.findFirst({

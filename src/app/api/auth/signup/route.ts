@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     // Each signup creates a fresh organization. Failed account setup rolls back
     // every row so the email can be retried without leaving a partial company.
     const sessionToken = await systemPrisma.$transaction(async tx => {
-      const organization = await tx.organization.create({ data: { name: input.companyName } });
+      const organization = await tx.organization.create({ data: { name: input.companyName, onboardingCompleted: false } });
       const user = await tx.user.create({ data: {
         organizationId: organization.id, name: input.name, email: input.email, passwordHash,
         role: "FOUNDER_ADMIN", orgRole: "FOUNDER", roleTitle: input.roleTitle, isOwner: true, manageTeam: true, isActive: !verificationRequired,

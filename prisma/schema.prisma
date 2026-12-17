@@ -259,6 +259,9 @@ model User {
   createdHandoffs   DeliveryHandoff[] @relation("HandoffCreatedBy")
   handoffUpdates    HandoffHistory[]
   whatsAppMessages  WhatsAppMessage[]
+  ownedWhatsAppConversations WhatsAppConversation[] @relation("WhatsAppConversationOwner")
+  whatsAppReadCursors        WhatsAppReadCursor[]
+  whatsAppAuditLogs          WhatsAppAuditLog[]
   aiCalls           AiCallRecord[]
   reviewedAiRecords PendingAiRecord[]
   attendance        Attendance[]
@@ -268,6 +271,14 @@ model User {
   assignedTasks     StaffTask[] @relation("StaffTaskAssignee")
   createdTasks      StaffTask[] @relation("StaffTaskCreator")
   taskUpdates       TaskUpdate[]
+  featureLaunchAccesses FeatureLaunchAccess[]
+  announcementRecipients AnnouncementRecipient[]
+  inAppNotifications InAppNotification[]
+  productionOrders  ProductionOrder[]
+  financeCategories FinanceCategory[]
+  financeTransactions FinanceTransaction[]
+  financeGoals      FinanceGoal[]
+  financeSubscriptions FinanceSubscription[]
 
   @@index([reportsToId])
 }
@@ -964,17 +975,134 @@ model HandoffHistory {
   @@index([handoffId, createdAt])
 }
 
+model WhatsAppConnection {
+  organizationId  String   @default("legacy-sivan-films")
+  id              String   @id @default(cuid())
+  provider        String   @default("META_CLOUD")
+  accountId       String
+  phoneNumberId   String
+  displayPhone    String   @default("")
+  secretRef       String   @default("WHATSAPP_ACCESS_TOKEN")
+  verifyTokenRef  String   @default("WHATSAPP_WEBHOOK_VERIFY_TOKEN")
+  connectionState String   @default("CONNECTED")
+  healthStatus    String   @default("HEALTHY")
+  lastWebhookAt   DateTime?
+  lastError       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  conversations   WhatsAppConversation[]
+  messages        WhatsAppMessage[]
+  templates       WhatsAppTemplate[]
+
+  @@unique([provider, phoneNumberId])
+  @@index([organizationId])
+}
+
+model WhatsAppConversation {
+  organizationId        String   @default("legacy-sivan-films")
+  id                    String   @id @default(cuid())
+  connectionId          String
+  connection            WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  providerSenderId      String
+  phone                 String
+  senderName            String?
+  linkedRecordType      String?
+  linkedRecordId        String?
+  companyId             String?
+  contactId             String?
+  enquiryId             String?
+  clientId              String?
+  dataRecordId          String?
+  ownerId               String?
+  owner                 User?    @relation("WhatsAppConversationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  lastCustomerMessageAt DateTime?
+  lastMessageAt         DateTime?
+  lastMessagePreview    String?
+  optedOut              Boolean  @default(false)
+  optedOutAt            DateTime?
+  optInSource           String?
+  optInAt               DateTime?
+  optInScope            String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  messages              WhatsAppMessage[]
+  readCursors           WhatsAppReadCursor[]
+  auditLogs             WhatsAppAuditLog[]
+
+  @@unique([organizationId, connectionId, providerSenderId])
+  @@index([organizationId, lastMessageAt])
+  @@index([organizationId, ownerId])
+  @@index([organizationId, phone])
+}
+
+model WhatsAppReadCursor {
+  organizationId String               @default("legacy-sivan-films")
+  id             String               @id @default(cuid())
+  conversationId String
+  conversation   WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime             @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([organizationId, userId])
+}
+
+model WhatsAppTemplate {
+  organizationId String              @default("legacy-sivan-films")
+  id             String              @id @default(cuid())
+  connectionId   String?
+  connection     WhatsAppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  name           String
+  language       String              @default("en")
+  category       String              @default("UTILITY")
+  body           String
+  approvalState  String              @default("APPROVED")
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([organizationId, name, language])
+  @@index([organizationId, approvalState])
+}
+
+model WhatsAppAuditLog {
+  organizationId String                @default("legacy-sivan-films")
+  id             String                @id @default(cuid())
+  conversationId String?
+  conversation   WhatsAppConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         String
+  details        Json?
+  createdAt      DateTime              @default(now())
+
+  @@index([organizationId, conversationId, createdAt])
+}
+
 model WhatsAppMessage {
   organizationId String @default("legacy-sivan-films")
   @@index([organizationId])
   id                String                @id @default(cuid())
-  externalMessageId String?               @unique
+  connectionId      String?
+  connection        WhatsAppConnection?   @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  conversationId    String?
+  conversation      WhatsAppConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  externalMessageId String?
+  clientRequestId   String?
   direction         String                @default("OUTBOUND")
+  messageType       String                @default("TEXT")
   toPhone           String
   templateName      String?
+  templateLanguage  String?
   body              String
+  mediaUrl          String?
+  mediaMimeType     String?
+  mediaFilename     String?
   status            MessageDeliveryStatus @default(QUEUED)
   errorMessage      String?
+  providerEventAt   DateTime?
   retryCount        Int                   @default(0)
   companyId         String?
   company           Company?              @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -987,6 +1115,10 @@ model WhatsAppMessage {
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
+  @@unique([connectionId, externalMessageId])
+  @@unique([organizationId, clientRequestId])
+  @@index([conversationId, createdAt])
+  @@index([externalMessageId])
   @@index([companyId])
   @@index([contactId])
 }
@@ -1096,6 +1228,11 @@ model Organization {
   phone String @default("")
   address String @default("")
   logo String @default("")
+  businessCategory String @default("")
+  customBusinessCategory String @default("")
+  enabledFeatures String[] @default([])
+  featuresConfigured Boolean @default(false)
+  onboardingCompleted Boolean @default(true)
   customRoles Boolean @default(true)
   storageLimitBytes BigInt @default(100000000)
   storageUsedBytes BigInt @default(0)
@@ -1124,4 +1261,204 @@ model CalendarEntry {
   endsAt         DateTime
 
   @@index([organizationId, ownerId, startsAt])
+}
+
+enum FeatureLaunchMode {
+  DISABLED
+  SELECTED_USERS
+  ALL_USERS
+}
+
+enum AnnouncementCategory {
+  NEW_FEATURE
+  FESTIVAL_GREETING
+  GENERAL_UPDATE
+}
+
+enum AnnouncementAudience {
+  EVERYONE
+  SELECTED_USERS
+}
+
+enum ProductionStatus {
+  PLANNED
+  IN_PROGRESS
+  QUALITY_CHECK
+  COMPLETED
+}
+
+model FeatureLaunch {
+  id              String            @id @default(cuid())
+  key             String            @unique
+  mode            FeatureLaunchMode @default(DISABLED)
+  launchedAt      DateTime?
+  launchedByEmail String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  accesses        FeatureLaunchAccess[]
+}
+
+model FeatureLaunchAccess {
+  id             String        @id @default(cuid())
+  featureKey     String
+  feature        FeatureLaunch @relation(fields: [featureKey], references: [key], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  grantedByEmail String?
+  grantedAt      DateTime      @default(now())
+
+  @@unique([featureKey, userId])
+  @@index([featureKey, organizationId])
+  @@index([userId])
+}
+
+model Announcement {
+  id               String               @id @default(cuid())
+  category         AnnouncementCategory
+  title            String
+  message          String
+  audience         AnnouncementAudience @default(EVERYONE)
+  publishedByEmail String
+  publishedAt      DateTime             @default(now())
+  createdAt        DateTime             @default(now())
+  recipients       AnnouncementRecipient[]
+
+  @@index([publishedAt])
+}
+
+model AnnouncementRecipient {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([userId, readAt])
+}
+
+model InAppNotification {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  message        String    @default("")
+  href           String    @default("/")
+  featureKey     String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, userId, readAt])
+  @@index([userId, featureKey])
+}
+
+model ProductionOrder {
+  id             String           @id @default(cuid())
+  organizationId String
+  batchCode      String
+  productName    String
+  quantity       Int              @default(1)
+  unit           String           @default("units")
+  status         ProductionStatus @default(PLANNED)
+  assignedLine   String           @default("")
+  dueDate        DateTime?
+  notes          String           @default("")
+  createdById    String
+  createdBy      User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([organizationId, batchCode])
+  @@index([organizationId, status, createdAt])
+}
+
+enum FinanceTransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum FinanceBillingCycle {
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum FinanceGoalStatus {
+  ACTIVE
+  COMPLETED
+}
+
+model FinanceCategory {
+  id             String                 @id @default(cuid())
+  organizationId String
+  name           String
+  type           FinanceTransactionType @default(EXPENSE)
+  color          String                 @default("#6366f1")
+  budgetLimit    Float?
+  createdById    String
+  createdBy      User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  transactions   FinanceTransaction[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@unique([organizationId, name, type])
+  @@index([organizationId, type])
+}
+
+model FinanceTransaction {
+  id             String                 @id @default(cuid())
+  organizationId String
+  type           FinanceTransactionType
+  amount         Float
+  description    String
+  categoryId     String?
+  category       FinanceCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  date           DateTime               @default(now())
+  paymentMethod  String                 @default("Bank Transfer")
+  notes          String                 @default("")
+  createdById    String
+  createdBy      User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([organizationId, date])
+  @@index([organizationId, type])
+}
+
+model FinanceGoal {
+  id             String            @id @default(cuid())
+  organizationId String
+  title          String
+  targetAmount   Float
+  currentAmount  Float             @default(0)
+  deadline       DateTime?
+  status         FinanceGoalStatus @default(ACTIVE)
+  createdById    String
+  createdBy      User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([organizationId, status])
+}
+
+model FinanceSubscription {
+  id              String              @id @default(cuid())
+  organizationId  String
+  name            String
+  amount          Float
+  billingCycle    FinanceBillingCycle @default(MONTHLY)
+  nextBillingDate DateTime
+  categoryName    String              @default("Software")
+  isActive        Boolean             @default(true)
+  createdById     String
+  createdBy       User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([organizationId, isActive])
 }

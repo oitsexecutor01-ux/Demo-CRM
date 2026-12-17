@@ -116,6 +116,12 @@ export default function IntegrationsPage() {
               <p className="text-xs text-slate-500">
                 Webhook: <code className="text-slate-700">/api/webhooks/whatsapp</code>
               </p>
+              <a
+                href="/whatsapp"
+                className="inline-block text-xs font-semibold text-emerald-700 hover:underline"
+              >
+                Open WhatsApp Shared Inbox →
+              </a>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">

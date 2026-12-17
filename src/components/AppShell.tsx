@@ -47,9 +47,17 @@ import {
   UserRound,
   Settings,
   CreditCard,
+  Factory,
+  Wallet,
+  ArrowLeftRight,
+  Tags,
+  Target,
+  Repeat,
+  PieChart,
 } from "lucide-react";
 import type { Department, OrgRole, UserRole } from "@prisma/client";
 import { isLeadership, ORG_LABELS } from "@/lib/organization";
+import { isRouteEnabledForOrg } from "@/lib/business-categories";
 import { ROLE_LABELS } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import {
@@ -68,6 +76,15 @@ export interface AuthUser {
   orgRole?: OrgRole | null;
   department?: Department | null;
   reportsToId?: string | null;
+  organization?: {
+    id: string;
+    name: string;
+    businessCategory: string;
+    customBusinessCategory: string;
+    enabledFeatures?: string[];
+    featuresConfigured?: boolean;
+    onboardingCompleted: boolean;
+  } | null;
 }
 
 const AuthContext = createContext<{
@@ -97,6 +114,7 @@ const NAV_ITEMS = [
   { href: "/clients", label: "Clients", icon: BriefcaseBusiness },
   { href: "/bulk-import", label: "Bulk Data Import", icon: FileSpreadsheet },
   { href: "/group-chat", label: "OITS Chat", icon: MessagesSquare },
+  { href: "/whatsapp", label: "WhatsApp Inbox", icon: MessagesSquare },
   { href: "/reminders", label: "Reminders", icon: BellRing },
   { href: "/data", label: "Data", icon: FileText },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
@@ -104,19 +122,29 @@ const NAV_ITEMS = [
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/notes", label: "My Notes", icon: StickyNote },
   { href: "/handoffs", label: "Delivery Handoffs", icon: ClipboardCheck },
+  { href: "/production", label: "Production", icon: Factory },
+  { href: "/finance", label: "Finance Dashboard", icon: Wallet },
+  { href: "/finance/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { href: "/finance/categories", label: "Categories", icon: Tags },
+  { href: "/finance/goals", label: "Goals", icon: Target },
+  { href: "/finance/subscriptions", label: "Subscriptions", icon: Repeat },
+  { href: "/finance/analytics", label: "Analytics", icon: PieChart },
   { href: "/integrations", label: "Integrations", icon: PlugZap },
   { href: "/profile", label: "My Profile", icon: UserRound },
 ];
 
 const SIDEBAR_GROUPS = [
   { title: "My Workspace", icon: UserRound, routes: [
-    "/attendance", "/tasks", "/daily-logs", "/group-chat", "/notes", "/handoffs", "/profile",
+    "/attendance", "/tasks", "/daily-logs", "/group-chat", "/whatsapp", "/notes", "/handoffs", "/production", "/profile",
   ] },
   { title: "Sales Management", icon: BriefcaseBusiness, routes: [
     "/data", "/companies", "/leads", "/enquiries", "/clients",
   ] },
   { title: "Activities", icon: CalendarDays, routes: [
     "/follow-ups", "/campaigns", "/reminders", "/today-calendar",
+  ] },
+  { title: "Finance", icon: Wallet, routes: [
+    "/finance", "/finance/transactions", "/finance/categories", "/finance/goals", "/finance/subscriptions", "/finance/analytics",
   ] },
   { title: "Control Center", icon: Settings, routes: [
     "/oculix", "/reports", "/team", "/services", "/integrations", "/subscription", "/settings",
@@ -163,6 +191,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [refreshUser]);
 
+  useEffect(() => {
+    if (user?.organization && !user.organization.onboardingCompleted && user.isOwner && pathname !== "/onboarding") {
+      router.replace("/onboarding");
+    }
+  }, [user, pathname, router]);
+
   useLiveRefresh(["team"], () => refreshUser());
 
   const handleLogout = async () => {
@@ -191,7 +225,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/settings", label: "Settings", icon: Settings },
   ];
 
-  const sidebarItems = new Map(navItems.map(item => [item.href, item]));
+  const sidebarItems = new Map(
+    navItems
+      .filter(item => isRouteEnabledForOrg(item.href, user?.organization))
+      .map(item => [item.href, item]),
+  );
   sidebarItems.set("/today-calendar", { href: "/today-calendar", label: "Calendar", icon: CalendarDays });
   const groups = SIDEBAR_GROUPS.map(group => ({
     ...group,
@@ -199,8 +237,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const item = sidebarItems.get(route);
       return item ? [item] : [];
     }),
-  }));
-  const isActive = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+  })).filter(group => group.items.length > 0);
+  const isActive = (href: string) => pathname === href || (href !== "/" && href !== "/finance" && pathname.startsWith(href + "/"));
   const renderLink = (item: typeof navItems[number]) => {
     const Icon = item.icon;
     const active = isActive(item.href);

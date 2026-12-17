@@ -5,6 +5,7 @@ import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/session-token";
 const PUBLIC_PATHS = ["/platform-admin", "/api/platform-admin", "/signup", "/verify", "/accept-invite", "/api/auth/signup", "/api/auth/verify", "/api/auth/accept-invite", "/login", "/api/auth/login", "/api/health", "/api/webhooks"];
 const PUBLIC_ASSETS = new Set([
   "/ai/robot-assistant.mp4",
+  "/production-workers-animation.mp4",
   "/sw.js",
   "/offline.html",
   "/offline.css",

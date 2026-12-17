@@ -45,8 +45,18 @@ export async function verifyPlatformToken(token: string) {
     return payload.sub === platformCredentials().email && payload.version === credentialVersion();
   } catch { return false; }
 }
-export async function getPlatformAdmin() {
-  const token = (await cookies()).get(PLATFORM_COOKIE)?.value;
+export async function getPlatformAdmin(request?: Request) {
+  let token: string | undefined;
+  try {
+    token = (await cookies()).get(PLATFORM_COOKIE)?.value;
+  } catch {
+    const cookieHeader = request?.headers.get("cookie") || "";
+    const match = cookieHeader
+      .split(";")
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${PLATFORM_COOKIE}=`));
+    token = match ? decodeURIComponent(match.slice(PLATFORM_COOKIE.length + 1)) : undefined;
+  }
   return token && await verifyPlatformToken(token) ? { email: platformCredentials().email } : null;
 }
 export async function requirePlatformAdmin(request?: Request) {
@@ -57,6 +67,6 @@ export async function requirePlatformAdmin(request?: Request) {
       return NextResponse.json({ error: "Cross-origin request denied." }, { status: 403 });
     }
   }
-  if (!await getPlatformAdmin()) return NextResponse.json({ error: "Platform administrator sign-in required." }, { status: 401 });
+  if (!await getPlatformAdmin(request)) return NextResponse.json({ error: "Platform administrator sign-in required." }, { status: 401 });
   return null;
 }

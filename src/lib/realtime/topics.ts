@@ -1,4 +1,4 @@
-export const REALTIME_TOPICS = ["chat", "tasks", "daily-logs", "follow-ups", "reminders", "data", "leads", "enquiries", "clients", "companies", "contacts", "campaigns", "attendance", "team", "notes", "sheets", "services", "handoffs", "activities", "receipts", "quotations", "imports"] as const;
+export const REALTIME_TOPICS = ["chat", "whatsapp", "tasks", "daily-logs", "follow-ups", "reminders", "data", "leads", "enquiries", "clients", "companies", "contacts", "campaigns", "attendance", "team", "notes", "sheets", "services", "handoffs", "activities", "receipts", "quotations", "imports"] as const;
 export type RealtimeTopic = typeof REALTIME_TOPICS[number];
 export type RealtimeChange = { topics: RealtimeTopic[] };
 export const LIVE_CHANGE = "crm:live-change";

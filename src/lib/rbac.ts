@@ -67,7 +67,9 @@ export type Permission =
   | "handoffs:assign"
   | "integrations:read"
   | "integrations:write"
-  | "oculix:review";
+  | "oculix:review"
+  | "production:read"
+  | "production:write";
 
 const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
   FOUNDER_ADMIN: new Set<Permission>([
@@ -114,6 +116,8 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "integrations:read",
     "integrations:write",
     "oculix:review",
+    "production:read",
+    "production:write",
   ]),
   SALES_MANAGER: new Set<Permission>([
     "users:read",
@@ -156,6 +160,8 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "handoffs:assign",
     "integrations:read",
     "integrations:write",
+    "production:read",
+    "production:write",
   ]),
   SALES_STAFF: new Set<Permission>([
     "users:read",
@@ -205,6 +211,8 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "receipts:read",
     "handoffs:read",
     "handoffs:write",
+    "production:read",
+    "production:write",
   ]),
 };
 
